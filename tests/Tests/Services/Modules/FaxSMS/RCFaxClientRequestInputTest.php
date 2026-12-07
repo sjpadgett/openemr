@@ -19,6 +19,7 @@ use Composer\Autoload\ClassLoader;
 use OpenEMR\Common\Database\QueryUtils;
 use OpenEMR\Common\Utils\Json;
 use OpenEMR\Modules\FaxSMS\Controller\RCFaxClient;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -155,6 +156,63 @@ final class RCFaxClientRequestInputTest extends TestCase
 
         $this->assertIsArray($result);
         $this->assertArrayHasKey('error', $result);
+    }
+
+    public function testFetchTextMessageAnswersWithJsonWhenTheRecordIsNotJson(): void
+    {
+        $platform = $this->loggedInPlatform();
+        $platform->expects($this->once())
+            ->method('get')
+            ->with('/account/~/extension/~/message-store/7')
+            ->willReturn($this->textResponse('<html>Bad Gateway</html>'));
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('error')
+            ->with('RingCentral message record is not a JSON object', ['messageId' => '7']);
+        $client = $this->client(['id' => '5', 'messageId' => '7'], platform: $platform, logger: $logger);
+
+        self::assertSame(['error' => 'Text retrieval error.'], Json::decode($client->fetchTextMessage()));
+    }
+
+    /**
+     * @return array<string, array{int, string}>
+     *
+     * @codeCoverageIgnore Data providers run before coverage instrumentation starts.
+     */
+    public static function fetchFailureProvider(): array
+    {
+        return [
+            'rate limited' => [429, 'Rate limit exceeded. Please try again after 30 seconds.'],
+            'not found' => [404, 'Message not found. It may have been deleted or does not exist.'],
+            'server error' => [503, 'Text retrieval error.'],
+        ];
+    }
+
+    #[DataProvider('fetchFailureProvider')]
+    public function testFetchTextMessageNamesRateLimitAndNotFound(int $status, string $error): void
+    {
+        $platform = $this->loggedInPlatform();
+        $platform->method('get')->willThrowException(new ApiException(null, new \RuntimeException('upstream detail', $status)));
+        $client = $this->client(['id' => '5', 'messageId' => '7'], platform: $platform);
+
+        self::assertSame(['error' => $error], Json::decode($client->fetchTextMessage()));
+    }
+
+    public function testFetchTextMessageRefusesAnAttachmentThatIsNotText(): void
+    {
+        $contentUri = 'https://media.ringcentral.com/restapi/v1.0/account/1/extension/2/message-store/7/content/5';
+        $platform = $this->loggedInPlatform();
+        $platform->method('get')
+            ->willReturnCallback(fn (string $url): ApiResponse => match ($url) {
+                '/account/~/extension/~/message-store/7' => $this->jsonResponse((object) [
+                    'attachments' => [(object) ['id' => 5, 'uri' => $contentUri]],
+                ]),
+                $contentUri => $this->textResponse("%PDF-1.4\xFF\xFE\x00binary"),
+                default => self::fail("Unexpected request to {$url}"),
+            });
+        $client = $this->client(['id' => '5', 'messageId' => '7'], platform: $platform);
+
+        self::assertSame(['error' => 'This message has no text to show.'], Json::decode($client->fetchTextMessage()));
     }
 
     public function testGetUserLooksUpThePostedUid(): void
@@ -337,6 +395,7 @@ final class RCFaxClientRequestInputTest extends TestCase
     {
         $response = $this->createMock(ApiResponse::class);
         $response->method('json')->willReturn($json);
+        $response->method('text')->willReturn(Json::encode($json));
         return $response;
     }
 
