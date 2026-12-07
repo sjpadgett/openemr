@@ -137,7 +137,7 @@ class RCFaxClient extends AppDispatch implements FaxChannelInterface, SmsChannel
         if ($attachmentId === '' || $messageId === '') {
             return Json::encode(['error' => xlt('Missing id or messageId parameters.')]);
         }
-        if (!ctype_digit($messageId)) {
+        if (!self::isMessageId($messageId)) {
             return Json::encode(['error' => xlt('Invalid messageId parameter.')]);
         }
 
@@ -196,6 +196,15 @@ class RCFaxClient extends AppDispatch implements FaxChannelInterface, SmsChannel
     }
 
     /**
+     * RingCentral message-store ids are numeric. Anything else must not reach
+     * an API path or a file name, where `/` or `..` would point elsewhere.
+     */
+    private static function isMessageId(string $id): bool
+    {
+        return ctype_digit($id);
+    }
+
+    /**
      * Find an attachment's content URI in a message-store record from RingCentral.
      */
     private static function attachmentUri(\stdClass $message, string $attachmentId): ?string
@@ -246,6 +255,9 @@ class RCFaxClient extends AppDispatch implements FaxChannelInterface, SmsChannel
         }
 
         $jobId = $this->request->request->getString('docid');
+        if (!self::isMessageId($jobId)) {
+            return js_escape(xlt("Error: Invalid fax id."));
+        }
         $email = $this->request->request->getString('email');
         $faxNumber = $this->formatPhone($this->request->request->getString('phone'));
         $hasEmail = $this->validEmail($email);
@@ -619,6 +631,9 @@ class RCFaxClient extends AppDispatch implements FaxChannelInterface, SmsChannel
         }
 
         $jobId = $this->request->request->getString('docid');
+        if (!self::isMessageId($jobId)) {
+            return Json::encode(['error' => xlt('Invalid fax id.')]);
+        }
         $isDownload = $this->request->request->getString('download') === 'true';
         $isDelete = $this->request->request->getString('delete') === 'true';
 
@@ -663,6 +678,9 @@ class RCFaxClient extends AppDispatch implements FaxChannelInterface, SmsChannel
      */
     public function fetchFaxFromQueue(string $jobId): mixed
     {
+        if (!self::isMessageId($jobId)) {
+            return Json::encode(['error' => xlt('Invalid fax id.')]);
+        }
         $authErrorMsg = $this->authenticate();
         if ($authErrorMsg !== 1) {
             return text(js_escape($authErrorMsg)); // goes to alert
@@ -1199,6 +1217,9 @@ class RCFaxClient extends AppDispatch implements FaxChannelInterface, SmsChannel
      */
     public function chartFaxDocument($pid, $jobId, $fileName = null): string
     {
+        if (!is_string($jobId) || !self::isMessageId($jobId)) {
+            return xlt("Error: Invalid fax id.");
+        }
         $authErrorMsg = $this->authenticate();
         if ($authErrorMsg !== 1) {
             return text(js_escape($authErrorMsg)); // goes to alert

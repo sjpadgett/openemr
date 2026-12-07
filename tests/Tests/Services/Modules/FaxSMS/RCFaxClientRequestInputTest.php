@@ -215,6 +215,61 @@ final class RCFaxClientRequestInputTest extends TestCase
         self::assertSame(['error' => 'This message has no text to show.'], Json::decode($client->fetchTextMessage()));
     }
 
+    /**
+     * @return array<string, array{string}>
+     *
+     * @codeCoverageIgnore Data providers run before coverage instrumentation starts.
+     */
+    public static function badFaxIdProvider(): array
+    {
+        return [
+            'parent path' => ['../../../restapi/v1.0/account/~'],
+            'sub path' => ['123/content/456'],
+            'empty' => [''],
+            'not a number' => ['abc'],
+        ];
+    }
+
+    #[DataProvider('badFaxIdProvider')]
+    public function testViewFaxRefusesAFaxIdThatIsNotNumeric(string $docId): void
+    {
+        $platform = $this->createMock(Platform::class);
+        $platform->expects($this->never())->method('get');
+        $client = $this->client(['docid' => $docId, 'download' => 'true'], platform: $platform);
+
+        self::assertSame(['error' => 'Invalid fax id.'], Json::decode($client->viewFax()));
+    }
+
+    #[DataProvider('badFaxIdProvider')]
+    public function testForwardFaxRefusesAFaxIdThatIsNotNumeric(string $docId): void
+    {
+        $platform = $this->createMock(Platform::class);
+        $platform->expects($this->never())->method('get');
+        $client = $this->client(['docid' => $docId, 'email' => 'someone@example.com'], platform: $platform);
+
+        self::assertSame(Json::encode('Error: Invalid fax id.'), $client->forwardFax());
+    }
+
+    #[DataProvider('badFaxIdProvider')]
+    public function testChartFaxDocumentRefusesAFaxIdThatIsNotNumeric(string $docId): void
+    {
+        $platform = $this->createMock(Platform::class);
+        $platform->expects($this->never())->method('get');
+        $client = $this->client([], platform: $platform);
+
+        self::assertSame('Error: Invalid fax id.', $client->chartFaxDocument('1', $docId));
+    }
+
+    #[DataProvider('badFaxIdProvider')]
+    public function testFetchFaxFromQueueRefusesAFaxIdThatIsNotNumeric(string $docId): void
+    {
+        $platform = $this->createMock(Platform::class);
+        $platform->expects($this->never())->method('get');
+        $client = $this->client([], platform: $platform);
+
+        self::assertSame(Json::encode(['error' => 'Invalid fax id.']), $client->fetchFaxFromQueue($docId));
+    }
+
     public function testGetUserLooksUpThePostedUid(): void
     {
         $user = QueryUtils::fetchRecords(
