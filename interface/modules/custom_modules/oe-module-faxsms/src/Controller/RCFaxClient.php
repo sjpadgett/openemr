@@ -1094,12 +1094,13 @@ class RCFaxClient extends AppDispatch implements FaxChannelInterface, SmsChannel
                             $pname = $this->findPatientByPhone($messageStore->from->phoneNumber ?? '');
                             try {
                                 if (!$useLink) {
-                                    $response = $this->platform->get($uri);
-                                    $messageText = (string)$response->text();
+                                    $body = $this->platform->get($uri)->text();
+                                    $messageText = is_string($body) ? $body : '';
                                 } else {
                                     $messageText = xl('Text retrieval error. Click show message');
                                 }
                             } catch (ApiException $e) {
+                                $this->logger->error('RingCentral SMS content fetch failed', ['exception' => $e]);
                                 $messageText = xl('Text retrieval error. Click show message');
                                 if ($e->getCode() == 429) {
                                     $messageText = xl('Rate limit exceeded. Please try again after 30 seconds.');

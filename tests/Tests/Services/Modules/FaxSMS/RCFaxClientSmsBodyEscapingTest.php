@@ -19,6 +19,7 @@ use OpenEMR\Common\Utils\Json;
 use OpenEMR\Modules\FaxSMS\Controller\RCFaxClient;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use RingCentral\SDK\Http\ApiResponse;
 use RingCentral\SDK\Platform\Platform;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,6 +27,9 @@ use Symfony\Component\HttpFoundation\Request;
 final class RCFaxClientSmsBodyEscapingTest extends TestCase
 {
     private const MODULE_DIR = '/interface/modules/custom_modules/oe-module-faxsms';
+
+    /** @var list<string> */
+    private array $cacheDirs = [];
 
     private const CONTENT_URI = 'https://media.ringcentral.com/restapi/v1.0/account/1/extension/2/message-store/7/content/5';
 
@@ -78,11 +82,14 @@ final class RCFaxClientSmsBodyEscapingTest extends TestCase
     {
         $platform = $this->createMock(Platform::class);
         $platform->method('loggedIn')->willReturn(true);
-        $platform->expects($this->once())
+        $platform->expects($this->exactly(2))
             ->method('get')
-            ->with(self::CONTENT_URI)
-            ->willReturn($this->textResponse(self::BODY));
-        $client = $this->client(['id' => '5', 'uri' => self::CONTENT_URI], $platform);
+            ->willReturnCallback(fn (string $url): ApiResponse => match ($url) {
+                '/account/~/extension/~/message-store/7' => $this->jsonResponse($this->inboundSms()),
+                self::CONTENT_URI => $this->textResponse(self::BODY),
+                default => self::fail("Unexpected request to {$url}"),
+            });
+        $client = $this->client(['id' => '5', 'messageId' => '7'], $platform);
 
         $this->assertSame(self::ESCAPED_BODY, Json::decode($client->fetchTextMessage()));
     }
@@ -118,13 +125,37 @@ final class RCFaxClientSmsBodyEscapingTest extends TestCase
         $client->credentials = [];
         $this->initialize($client, 'request', Request::create('/', 'POST', $post));
         $this->initialize($client, 'platform', $platform);
+        $this->initialize($client, 'logger', $this->createStub(LoggerInterface::class));
+        $client->cacheDir = $this->emptyCacheDir();
         return $client;
+    }
+
+    /**
+     * An empty directory, so authenticateRingCentral() finds no cached token
+     * whatever the host has at /platform.json.
+     */
+    private function emptyCacheDir(): string
+    {
+        $dir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'rcfax-escaping-test-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $this->cacheDirs[] = $dir;
+        return $dir;
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->cacheDirs as $dir) {
+            rmdir($dir);
+        }
+        $this->cacheDirs = [];
+        parent::tearDown();
     }
 
     private function jsonResponse(object $json): ApiResponse&MockObject
     {
         $response = $this->createMock(ApiResponse::class);
         $response->method('json')->willReturn($json);
+        $response->method('text')->willReturn(Json::encode($json));
         return $response;
     }
 
