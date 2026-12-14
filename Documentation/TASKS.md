@@ -229,10 +229,13 @@ task again a few minutes later.
 
 - A task someone else made or changed since you last saw it is **New** to you. It shows in bold
   with a *New* badge, is counted at the top, and is listed by the *New to me* filter. Opening it, or
-  changing it yourself, marks it seen. **Mark as new** undoes that.
+  changing it yourself, marks it seen. **Mark as new** undoes that; a task you had open as you
+  marked it stays new. Each note and change counts on its own: a note you add doesn't hide a change
+  someone else made before it.
 - **Updates** are tasks you asked for that someone else completed, cancelled, refused or marked
-  failed in the last 14 days, which you haven't seen since. They are counted at the top, linked to a list of their own,
-  and added to the tab bar's count.
+  failed in the last 14 days, whose closing you haven't seen. They are counted at the top, linked to a list of their own,
+  and added to the tab bar's count. A note added after you saw the closing makes the task New but
+  doesn't make it an update again.
 
 ### Bulk changes
 
@@ -335,5 +338,3 @@ The rest don't lose data:
   itself is stored as usual and shows where it always does; only its task is missing. It needs a
   save held open that long, for example by a long lock wait
   ([#16259](https://github.com/openemr/openemr/issues/16259)).
-- A note added after a closure or change can move that closure or change in or out of Updates and
-  New. This happens whenever such a note is added, with no timing involved ([#16261](https://github.com/openemr/openemr/issues/16261)).
