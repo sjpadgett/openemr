@@ -144,6 +144,12 @@ five minutes. It:
 Every change it makes is made at the version of the task it read. A change a person makes in the
 meantime wins.
 
+A run reads the task settings once and keeps them still until it ends: saving a queue's setup or an
+automatic-task source on the *Task queues* page, or the *Task Queues* list in **Administration >
+Lists**, waits for a run in progress (up to 15 seconds). If the run is still going, nothing is saved
+and the page says to try again in a minute. While a save is in progress, the run is skipped and the
+next one, five minutes on, does the work.
+
 ## Daily use
 
 ### Views and filters
@@ -329,7 +335,5 @@ The rest don't lose data:
   itself is stored as usual and shows where it always does; only its task is missing. It needs a
   save held open that long, for example by a long lock wait
   ([#16259](https://github.com/openemr/openemr/issues/16259)).
-- Settings changed while a sweep is running can apply to that sweep one step late. It needs an
-  administrator to change them while a sweep is running ([#16259](https://github.com/openemr/openemr/issues/16259)).
 - A note added after a closure or change can move that closure or change in or out of Updates and
   New. This happens whenever such a note is added, with no timing involved ([#16261](https://github.com/openemr/openemr/issues/16261)).
